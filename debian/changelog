@@ -1,3 +1,13 @@
+grx (3.1.2) UNRELEASED; urgency=medium
+
+  [ Project516 ]
+  * Replace the deprecated g_module_build_path().
+
+  [ David Lechner ]
+  * Fix GLib critical messages when using the memory video driver.
+
+ -- David Lechner <david@lechnology.com>  Fri, 25 Dec 2026 01:00:00 -0600
+
 grx (3.1.1) stable; urgency=medium
 
   * Fix off-by-two error in grx_get_{width,height}()
