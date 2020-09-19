@@ -8,6 +8,7 @@ grx (3.1.2) UNRELEASED; urgency=medium
 
   [ David Lechner ]
   * Fix GLib critical messages when using the memory video driver.
+  * Suppress libpng warning when loading interlaced images.
   * vapi: fix bindings for reference counted types.
   * Target Debian trixie: debhelper compat 13, Standards-Version 4.7.2.
 
