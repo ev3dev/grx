@@ -30,7 +30,12 @@ namespace Grx {
         PLUGIN_SYMBOL_NOT_FOUND,
     }
 
-    [CCode (has_destroy_function = false, has_copy_function = false, has_type_id = false)]
+    [CCode (has_destroy_function = false, has_copy_function = false,
+            cname = "GrxColor", type_id = "G_TYPE_UINT",
+            marshaller_type_name = "UINT",
+            get_value_function = "g_value_get_uint",
+            set_value_function = "g_value_set_uint",
+            default_value = "0U")]
     [SimpleType]
     public struct Color : uint32 {
         public Color value { get; }
