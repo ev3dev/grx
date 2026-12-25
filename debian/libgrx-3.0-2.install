@@ -1,1 +1,2 @@
 usr/lib/*/libgrx-3.0.so.*
+debian/61-grx-bitmap-names.conf etc/fonts/conf.d/
