@@ -343,9 +343,9 @@ install (FILES ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_NAME}.pc
 
 # gobject introspection
 
-# Generating .gir and .typelib does not work when cross compiling because it
-# uses host architecture.
-if (NOT CMAKE_CROSSCOMPILING)
+# Generating .gir and .typelib when cross compiling needs a special version of
+# g-ir-scanner, so only do it if the toolchain file provides one.
+if (NOT CMAKE_CROSSCOMPILING OR G_IR_SCANNER_EXE)
 
 set (GIR_SOURCE_FILES
     ${CMAKE_SOURCE_DIR}/include/grx/application.h
@@ -400,4 +400,4 @@ add_typelib (${TYPELIB_TARGET} ${GIR_TARGET})
 
 install_typelib (${TYPELIB_TARGET} DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
-endif (NOT CMAKE_CROSSCOMPILING)
+endif (NOT CMAKE_CROSSCOMPILING OR G_IR_SCANNER_EXE)
