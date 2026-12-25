@@ -12,5 +12,5 @@ export DEB_BUILD_MAINT_OPTIONS=hardening=+bindnow
 override_dh_makeshlibs:
 	dh_makeshlibs --exclude plugin
 
-override_dh_install:
-	dh_install --list-missing
+override_dh_missing:
+	dh_missing --list-missing
