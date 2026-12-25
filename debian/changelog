@@ -1,4 +1,4 @@
-grx (3.1.2) UNRELEASED; urgency=medium
+grx (3.1.3) UNRELEASED; urgency=medium
 
   [ Project516 ]
   * Replace the deprecated g_module_build_path().
@@ -10,6 +10,8 @@ grx (3.1.2) UNRELEASED; urgency=medium
   * Fix GLib critical messages when using the memory video driver.
   * Suppress libpng warning when loading interlaced images.
   * vapi: fix bindings for reference counted types.
+  * debian: add Build-Depends-Package to the symbols file.
+  * debian: enable the bindnow hardening option.
   * Target Debian trixie: debhelper compat 13, Standards-Version 4.7.2.
 
  -- David Lechner <david@lechnology.com>  Fri, 25 Dec 2026 01:00:00 -0600
