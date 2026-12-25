@@ -139,7 +139,7 @@ int grx_set_driver(const char *drvspec, GError **error)
 
 
                 g_snprintf(module_name, 128, "grx-3.0-vdriver-%s", name);
-                file_name = g_module_build_path(plugin_path, module_name);
+                file_name = g_build_filename(plugin_path, module_name, NULL);
                 g_debug("Looking for plugin: %s", file_name);
                 plugin = g_module_open(file_name, G_MODULE_BIND_LAZY);
                 g_free(file_name);
@@ -169,7 +169,7 @@ int grx_set_driver(const char *drvspec, GError **error)
             // Try to load each video driver plugin
             for (i = 0; driver_names[i]; i++) {
                 g_snprintf(module_name, 128, "grx-3.0-vdriver-%s", driver_names[i]);
-                file_name = g_module_build_path(plugin_path, module_name);
+                file_name = g_build_filename(plugin_path, module_name, NULL);
                 g_debug("Looking for plugin: %s", file_name);
                 plugin = g_module_open(file_name, G_MODULE_BIND_LAZY);
                 g_free(file_name);
