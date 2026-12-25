@@ -75,6 +75,10 @@ static int detect(void)
         ttyfd = open("/dev/tty0", O_WRONLY);
         if (ttyfd == -1) {
             g_debug("Failed top open /dev/tty0: %s", strerror(errno));
+            // fall back to the controlling terminal
+            ttyfd = open("/dev/tty", O_RDWR);
+        }
+        if (ttyfd == -1) {
             // fall back to stdin
             ttyfd = dup(0);
         }
