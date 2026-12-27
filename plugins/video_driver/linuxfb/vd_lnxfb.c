@@ -71,10 +71,10 @@ static int detect(void)
     if (initted < 0) {
         initted = 0;
 
-        // try the boss tty first (probably won't work unless we are root)
-        ttyfd = open("/dev/tty0", O_WRONLY);
+        // try the controlling terminal first
+        ttyfd = open("/dev/tty", O_RDWR);
         if (ttyfd == -1) {
-            g_debug("Failed top open /dev/tty0: %s", strerror(errno));
+            g_debug("Failed top open /dev/tty: %s", strerror(errno));
             // fall back to stdin
             ttyfd = dup(0);
         }
@@ -87,8 +87,7 @@ static int detect(void)
         }
 
         // Get the next open console. The graphics will be run on this console
-        // rather than the current console (which we may already be in use in
-        // the case of /dev/tty0).
+        // rather than the current console (which may already be in use).
 
         err = ioctl(ttyfd, VT_OPENQRY, &graphics_vt);
         close(ttyfd);
