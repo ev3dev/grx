@@ -16,81 +16,31 @@
  */
 
 #include "libgrx.h"
-#include "highlow.h"
 
+/* Only reads the ws bytes of each source plane. Pixels that are shifted in from
+** outside of them are 0. */
 void _GR_shift_scanline(GR_int8u **dst,
                         GR_int8u **src,
                         int ws, int shift, int planes) {
-  int plane;
+  int plane, i;
 
   GRX_ENTER();
-  if (shift <= 0) {
-    shift = -shift;
-    for (plane = 0; plane < planes; ++plane) {
-      GR_int8u *s = *(src++) + ws;
-      GR_int8u *d = *(dst++) + ws;
-#     if defined(__GNUC__) && defined(__i386__)
-        int _dummy_, w = ws;
-        /* sad but true: the x86 bytesex forces this inefficient code :( */
-        asm volatile ("\n"
-          "   movb    (%0),%%ch    \n"
-          "   jmp     1f           \n"
-          "   .align  4,0x90       \n"
-          "1: decl    %0           \n"
-          "   movb    %%ch,%%al    \n"
-          "   movb    (%0),%%ah    \n"
-          "   movb    %%ah,%%ch    \n"
-          "   shrl    %%cl,%%eax   \n"
-          "   movb    %%al,(%1)    \n"
-          "   decl    %1           \n"
-          "   decl    %2           \n"
-          "   jne     1b           \n"
-          "   shrb    %%cl,%%ch    \n"
-          "   movb    %%ch,(%1)      "
-          : "=r" ((void *)s), "=r" ((void *)d), "=r" ((int)w), "=c" (_dummy_)
-          : "0" ((void *)s), "1" ((void *)d), "2" ((int)w), "3" ((int)shift)
-           : "ax"
-        );
-#     else
-        int w = ws;
-        do {
-          --s;
-          *(d--) = highlowP(s)>>shift;
-        } while (--w);
-        *d = *s >> shift;
-#     endif
-    }
-  } else {
-    shift = 8-shift;
-    for (plane = 0; plane < planes; ++plane) {
-      GR_int8u *s = *(src++);
-      GR_int8u *d = *(dst++);
-#     if defined(__GNUC__) && defined(__i386__)
-        int _dummy_, w = ws;
-        asm volatile ("\n"
-          "   movb    (%0),%%ch    \n"
-          "   jmp     1f           \n"
-          "   .align  4,0x90       \n"
-          "1: incl    %0           \n"
-          "   movb    %%ch,%%ah    \n"
-          "   movb    (%0),%%al    \n"
-          "   movb    %%al,%%ch    \n"
-          "   shrl    %%cl,%%eax   \n"
-          "   movb    %%al,(%1)    \n"
-          "   incl    %1           \n"
-          "   decl    %2           \n"
-          "   jne     1b             "
-          : "=r" ((void *)s), "=r" ((void *)d), "=r" ((int)w), "=c" (_dummy_)
-          : "0" ((void *)s), "1" ((void *)d), "2" ((int)w), "3" ((int)shift)
-          : "ax"
-        );
-#     else
-        int w = ws;
-        do {
-          *(d++) = highlowP(s)>>shift /* sh */;
-          s++;
-        } while (--w);
-#     endif
+  for (plane = 0; plane < planes; ++plane) {
+    const GR_int8u *s = src[plane];
+    GR_int8u *d = dst[plane];
+    if (shift <= 0) {
+      int rs = -shift;
+      unsigned int prev = 0;
+      for (i = 0; i < ws; ++i) {
+        unsigned int cur = s[i];
+        d[i] = ((prev << 8) | cur) >> rs;
+        prev = cur;
+      }
+      d[ws] = (prev << 8) >> rs;
+    } else {
+      for (i = 0; i < ws - 1; ++i)
+        d[i] = (s[i] << shift) | (s[i + 1] >> (8 - shift));
+      d[i] = s[i] << shift;
     }
   }
   GRX_LEAVE();
