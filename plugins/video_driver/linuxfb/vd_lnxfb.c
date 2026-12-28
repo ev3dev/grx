@@ -113,23 +113,9 @@ static int detect(void)
         }
 
         original_vt = vtstat.v_active;
-        err = ioctl(ttyfd, VT_ACTIVATE, graphics_vt);
-        if (err < 0) {
-            close(ttyfd);
-            g_debug("VT_ACTIVATE failed: %s", strerror(-err));
-            return FALSE;
-        }
-
-        err = ioctl(ttyfd, VT_WAITACTIVE, graphics_vt);
-        if (err < 0) {
-            close(ttyfd);
-            g_debug("VT_WAITACTIVE failed: %s", strerror(-err));
-            return FALSE;
-        }
 
         err = ioctl(ttyfd, KDGKBMODE, &original_keyboard_mode);
         if (err < 0) {
-            ioctl(ttyfd, VT_ACTIVATE, original_vt);
             close(ttyfd);
             g_debug("KDGKBMODE failed: %s", strerror(-err));
             return FALSE;
@@ -141,7 +127,6 @@ static int detect(void)
         fbfd = open("/dev/fb0", O_RDWR);
         if (fbfd == -1) {
             g_debug("Failed to open /dev/fb0: %s", strerror(errno));
-            ioctl(ttyfd, VT_ACTIVATE, original_vt);
             close(ttyfd);
             return FALSE;
         }
@@ -149,7 +134,6 @@ static int detect(void)
         err = ioctl(fbfd, FBIOGET_CON2FBMAP, &con2fb_map);
         if (err < 0) {
             g_debug("FBIOGET_CON2FBMAP failed: %s", strerror(-err));
-            ioctl(ttyfd, VT_ACTIVATE, original_vt);
             close(fbfd);
             close(ttyfd);
             return FALSE;
@@ -159,7 +143,6 @@ static int detect(void)
 
         if (con2fb_map.framebuffer < 0) {
             g_debug("No framebuffer device for this console");
-            ioctl(ttyfd, VT_ACTIVATE, original_vt);
             close(fbfd);
             close(ttyfd);
             return FALSE;
@@ -175,7 +158,6 @@ static int detect(void)
             if (fbfd == -1) {
                 g_debug("Failed to open /dev/fb%d: %s", con2fb_map.framebuffer,
                         strerror(errno));
-                ioctl(ttyfd, VT_ACTIVATE, original_vt);
                 close(ttyfd);
                 return FALSE;
             }
@@ -187,7 +169,6 @@ static int detect(void)
         ioctl(fbfd, FBIOGET_VSCREENINFO, &fbvar);
         if (fbfix.type != FB_TYPE_PACKED_PIXELS) {
             g_debug("framebuffer is not FB_TYPE_PACKED_PIXELS");
-            ioctl(ttyfd, VT_ACTIVATE, original_vt);
             close(fbfd);
             close(ttyfd);
             return FALSE;
@@ -333,10 +314,33 @@ static int setmode(GrxVideoMode * mp, int noclear)
                                         PROT_READ | PROT_WRITE,
                                         MAP_SHARED, fbfd, 0);
     if (mp->extended_info->frame && ttyfd > -1) {
-        ioctl(ttyfd, KDSKBMODE, K_OFF);
-        ioctl(ttyfd, KDSETMODE, KD_GRAPHICS);
+        // If the last program on this console died, the console still belongs to
+        // it, and the kernel would undo the next two settings when it switches.
+        // With VT_PROCESS, the same happens if this program is stopped while it
+        // waits. Otherwise, the screen could get stuck on this console. There is
+        // no signal for the switch yet, because VT_WAITACTIVE waits for it.
         vtm.mode = VT_PROCESS;
+        vtm.waitv = 0;
         vtm.relsig = SIGUSR1;
+        vtm.acqsig = 0;
+        ioctl(ttyfd, VT_SETMODE, &vtm);
+        ioctl(ttyfd, KDSKBMODE, K_OFF);
+        // Setting graphics mode before switching prevents the kernel from
+        // drawing an empty text console first.
+        ioctl(ttyfd, KDSETMODE, KD_GRAPHICS);
+        if (ioctl(ttyfd, VT_ACTIVATE, graphics_vt) < 0
+            || ioctl(ttyfd, VT_WAITACTIVE, graphics_vt) < 0) {
+            g_debug("Switching to VT %d failed: %s", graphics_vt,
+                    strerror(errno));
+            ioctl(ttyfd, KDSETMODE, KD_TEXT);
+            ioctl(ttyfd, KDSKBMODE, original_keyboard_mode);
+            vtm.mode = VT_AUTO;
+            vtm.relsig = 0;
+            ioctl(ttyfd, VT_SETMODE, &vtm);
+            munmap(fbuffer, fbfix.smem_len);
+            fbuffer = mp->extended_info->frame = NULL;
+            return FALSE;
+        }
         vtm.acqsig = SIGUSR1;
         ioctl(ttyfd, VT_SETMODE, &vtm);
         in_graphics_mode = TRUE;
