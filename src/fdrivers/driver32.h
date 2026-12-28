@@ -320,8 +320,62 @@ static
 #include "generic/line.c"
 #endif
 
+#define drawbitmap drawbitmap_generic
 static
 #include "generic/bitmap.c"
+#undef drawbitmap
+
+static void drawbitmap(int x, int y, int w, int h, unsigned char *bmp,
+                       int pitch, int start, GrxColor fg, GrxColor bg)
+{
+    int fg_op = C_OPER(fg);
+    int bg_op = C_OPER(bg);
+    gboolean transparent = bg == GRX_COLOR_NONE;
+    GrxColor fg_pixel = COL2PIX(fg);
+    GrxColor bg_pixel = COL2PIX(bg);
+    unsigned int line_offset = CURC->gc_line_offset;
+    unsigned char *row;
+
+    GRX_ENTER();
+
+    if (fg_op == C_XOR || fg_op == C_OR || fg_op == C_AND
+        || (!transparent && (bg_op == C_XOR || bg_op == C_OR || bg_op == C_AND)))
+    {
+        drawbitmap_generic(x, y, w, h, bmp, pitch, start, fg, bg);
+        goto done;
+    }
+
+    row = &CURC->gc_base_address.plane0[FOFS(x, y, line_offset)];
+    bmp += (unsigned int)start >> 3;
+    start &= 7;
+    SETFARSEL(CURC->gc_selector);
+
+    for (; h > 0; h--) {
+        unsigned char *ptr = row;
+        unsigned char *end = row + w * 4;
+        unsigned char *bitp = bmp;
+        int bit = start;
+
+        while (ptr < end) {
+            unsigned int bits = *bitp++;
+
+            for (; bit < 8 && ptr < end; bit++, ptr += 4) {
+                if (bits & (0x80 >> bit)) {
+                    poke32(ptr, fg_pixel);
+                }
+                else if (!transparent) {
+                    poke32(ptr, bg_pixel);
+                }
+            }
+            bit = 0;
+        }
+        row += line_offset;
+        bmp += pitch;
+    }
+
+done:
+    GRX_LEAVE();
+}
 
 static
 #include "generic/pattern.c"
