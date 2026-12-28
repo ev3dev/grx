@@ -29,8 +29,10 @@ G_DECLARE_FINAL_TYPE(GrxLibinputDevice, grx_libinput_device, GRX, LIBINPUT_DEVIC
 #include <libinput.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "libinput_device_manager.h"
+
 GrxLibinputDevice *grx_libinput_device_new (struct libinput_device *device,
-                                            struct xkb_keymap *keymap);
+                                            GrxLibinputDeviceManager *manager);
 void grx_libinput_device_update_state (GrxLibinputDevice *device,
                                        xkb_keycode_t keycode,
                                        enum xkb_key_direction direction,

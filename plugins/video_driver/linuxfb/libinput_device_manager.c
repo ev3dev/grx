@@ -40,8 +40,8 @@ struct _GrxLibinputDeviceManager
 {
     GrxDeviceManager parent_instance;
     struct libinput *libinput;
-    struct xkb_context *xkb;
     struct xkb_keymap *keymap;
+    gboolean keymap_failed;
     GList *devices;
 };
 
@@ -60,7 +60,6 @@ static void finalize (GObject *object)
     G_OBJECT_CLASS (grx_libinput_device_manager_parent_class)->finalize (object);
 
     xkb_keymap_unref (self->keymap);
-    xkb_context_unref (self->xkb);
     self->libinput = libinput_unref (self->libinput);
 }
 
@@ -113,32 +112,8 @@ init (GInitable *initable, GCancellable *cancellable, GError **error)
         goto err1;
     }
 
-    self->xkb = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
-    if (!self->xkb) {
-        g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                     "Failed to create xkb context.");
-        goto err1;
-    }
-
-    self->xkb = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
-    if (!self->xkb) {
-        g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                     "Failed to create xkb context.");
-        goto err1;
-    }
-
-    self->keymap = xkb_keymap_new_from_names (self->xkb, NULL,
-                                              XKB_KEYMAP_COMPILE_NO_FLAGS);
-    if (!self->keymap) {
-        g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                     "Failed to create xkb keymap.");
-        goto err2;
-    }
-
     return TRUE;
 
-err2:
-    xkb_context_unref (self->xkb);
 err1:
     self->libinput = libinput_unref (self->libinput);
 
@@ -202,7 +177,7 @@ source_dispatch (GSource *source, GSourceFunc callback, gpointer user_data)
     device = libinput_event_get_device (event);
     grx_device = libinput_device_get_user_data (device);
     if (!grx_device) {
-        grx_device = grx_libinput_device_new (device, instance->keymap);
+        grx_device = grx_libinput_device_new (device, instance);
         if (type != LIBINPUT_EVENT_DEVICE_ADDED) {
             // we are making the assumption that the instance->devices list will
             // take ownership of the reference to grx_device
@@ -412,6 +387,38 @@ static GSourceFuncs source_funcs = {
 };
 
 /* methods */
+
+/**
+ * grx_libinput_device_manager_get_keymap:
+ * @self: the device manager
+ *
+ * Gets the keymap. It is compiled the first time this is called.
+ *
+ * Returns: (transfer none) (nullable): the keymap or %NULL if there was an error
+ */
+struct xkb_keymap *
+grx_libinput_device_manager_get_keymap (GrxLibinputDeviceManager *self)
+{
+    struct xkb_context *xkb;
+
+    if (self->keymap || self->keymap_failed) {
+        return self->keymap;
+    }
+
+    xkb = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
+    if (xkb) {
+        // the keymap keeps its own reference to the context
+        self->keymap = xkb_keymap_new_from_names (xkb, NULL,
+                                                  XKB_KEYMAP_COMPILE_NO_FLAGS);
+        xkb_context_unref (xkb);
+    }
+    if (!self->keymap) {
+        g_warning ("Failed to create xkb keymap.");
+        self->keymap_failed = TRUE;
+    }
+
+    return self->keymap;
+}
 
 /**
  * grx_libinput_device_manager_source_new:

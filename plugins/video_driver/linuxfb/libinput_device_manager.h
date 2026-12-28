@@ -19,6 +19,7 @@
 #include <glib.h>
 #include <glib-object.h>
 #include <gio/gio.h>
+#include <xkbcommon/xkbcommon.h>
 
 #include <grx/device_manager.h>
 #include <grx/events.h>
@@ -41,6 +42,7 @@ typedef struct {
     guint last_button_time;
 } GrxLibinputDeviceManagerSource;
 
+struct xkb_keymap *grx_libinput_device_manager_get_keymap (GrxLibinputDeviceManager *self);
 GSource *grx_libinput_device_manager_source_new (GrxLibinputDeviceManager *context);
 guint grx_libinput_device_manager_event_add (GrxLibinputDeviceManager *context);
 

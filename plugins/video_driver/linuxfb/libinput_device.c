@@ -15,6 +15,7 @@
 
 #include <libinput.h>
 #include <libudev.h>
+#include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include <glib.h>
@@ -30,7 +31,9 @@
 struct _GrxLibinputDevice {
     GrxDevice parent_instance;
     struct libinput_device *device;
-    struct xkb_state *state;
+    GrxLibinputDeviceManager *manager; /* not owned, it outlives the device */
+    struct xkb_state *state; /* NULL until a key needs the keymap */
+    gboolean is_full_keyboard;
     xkb_mod_index_t shift_idx;
     xkb_mod_index_t ctrl_idx;
     xkb_mod_index_t alt_idx;
@@ -158,14 +161,14 @@ grx_libinput_device_init (GrxLibinputDevice *self)
  */
 GrxLibinputDevice *
 grx_libinput_device_new (struct libinput_device *device,
-                         struct xkb_keymap *keymap)
+                         GrxLibinputDeviceManager *manager)
 {
     GrxLibinputDevice *self = g_object_new (GRX_TYPE_LIBINPUT_DEVICE, NULL);
     float matrix[6];
 
     g_return_val_if_fail (device != NULL, NULL);
     g_return_val_if_fail (libinput_device_get_user_data (device) == NULL, NULL);
-    g_return_val_if_fail (keymap != NULL, NULL);
+    g_return_val_if_fail (manager != NULL, NULL);
 
     self->device = libinput_device_ref (device);
     libinput_device_set_user_data (device, self);
@@ -174,14 +177,77 @@ grx_libinput_device_new (struct libinput_device *device,
         libinput_device_config_calibration_set_matrix (device, matrix);
     }
 
-    self->state = xkb_state_new (keymap);
-
-    self->shift_idx = xkb_map_mod_get_index (keymap, XKB_MOD_NAME_SHIFT);
-    self->ctrl_idx  = xkb_map_mod_get_index (keymap, XKB_MOD_NAME_CTRL);
-    self->alt_idx   = xkb_map_mod_get_index (keymap, XKB_MOD_NAME_ALT);
-    self->logo_idx  = xkb_map_mod_get_index (keymap, XKB_MOD_NAME_LOGO);
+    self->manager = manager;
+    self->is_full_keyboard =
+        libinput_device_has_capability (device, LIBINPUT_DEVICE_CAP_KEYBOARD)
+        && libinput_device_keyboard_has_key (device, KEY_A) == 1;
 
     return self;
+}
+
+/*
+ * Compiling the keymap takes more than 100 ms on the EV3, so do it when the
+ * first key is pressed that needs it.
+ */
+static gboolean ensure_state (GrxLibinputDevice *self)
+{
+    struct xkb_keymap *keymap;
+
+    if (self->state) {
+        return TRUE;
+    }
+
+    keymap = grx_libinput_device_manager_get_keymap (self->manager);
+    if (!keymap) {
+        return FALSE;
+    }
+
+    self->state = xkb_state_new (keymap);
+    if (!self->state) {
+        return FALSE;
+    }
+
+    self->shift_idx = xkb_keymap_mod_get_index (keymap, XKB_MOD_NAME_SHIFT);
+    self->ctrl_idx  = xkb_keymap_mod_get_index (keymap, XKB_MOD_NAME_CTRL);
+    self->alt_idx   = xkb_keymap_mod_get_index (keymap, XKB_MOD_NAME_ALT);
+    self->logo_idx  = xkb_keymap_mod_get_index (keymap, XKB_MOD_NAME_LOGO);
+
+    return TRUE;
+}
+
+/*
+ * Translates the keys of devices that only have a few buttons, like the EV3.
+ * These keys are the same in all layouts, so they do not need the keymap.
+ */
+static gboolean translate_button (xkb_keycode_t keycode, xkb_keysym_t *keysym,
+                                  gunichar *unichar)
+{
+    *unichar = 0;
+
+    switch (keycode - 8) { // xkb keycodes are offset by 8
+    case KEY_UP:
+        *keysym = XKB_KEY_Up;
+        return TRUE;
+    case KEY_DOWN:
+        *keysym = XKB_KEY_Down;
+        return TRUE;
+    case KEY_LEFT:
+        *keysym = XKB_KEY_Left;
+        return TRUE;
+    case KEY_RIGHT:
+        *keysym = XKB_KEY_Right;
+        return TRUE;
+    case KEY_ENTER:
+        *keysym = XKB_KEY_Return;
+        *unichar = '\r';
+        return TRUE;
+    case KEY_BACKSPACE:
+        *keysym = XKB_KEY_BackSpace;
+        *unichar = '\b';
+        return TRUE;
+    }
+
+    return FALSE;
 }
 
 /* methods */
@@ -203,6 +269,17 @@ void grx_libinput_device_update_state (GrxLibinputDevice *device,
                                        gunichar *unichar)
 {
     enum xkb_state_component changed;
+
+    if (!device->is_full_keyboard && !device->state
+        && translate_button (keycode, keysym, unichar)) {
+        return;
+    }
+
+    if (!ensure_state (device)) {
+        *keysym = XKB_KEY_NoSymbol;
+        *unichar = 0;
+        return;
+    }
 
     // according to the libxkbcommon docs, it is conventional to get the symbol
     // and then update (in case you were wondering about the ordering here)
@@ -231,6 +308,11 @@ GrxModifierFlags grx_libinput_device_get_modifier_flags (GrxLibinputDevice *devi
     GrxModifierFlags flags = 0;
 
     g_return_val_if_fail (device != NULL, flags);
+
+    // no key was pressed that could be a modifier
+    if (!device->state) {
+        return flags;
+    }
 
     if (xkb_state_mod_index_is_active (device->state, device->shift_idx, XKB_STATE_MODS_EFFECTIVE) == 1) {
         flags |= GRX_MODIFIER_SHIFT;
