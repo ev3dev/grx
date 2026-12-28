@@ -248,9 +248,9 @@ static gboolean readpng(FILE *f, GrxContext *grc, int use_alpha)
       if( x < maxwidth ){
         if( alpha_present && use_alpha ){
           grx_color_query( pColors[x],&ro,&go,&bo );
-          r = r * (alpha/255.0) + ro * ((255-alpha)/255.0);
-          g = g * (alpha/255.0) + go * ((255-alpha)/255.0);
-          b = b * (alpha/255.0) + bo * ((255-alpha)/255.0);
+          r = (r * alpha + ro * (255 - alpha)) / 255;
+          g = (g * alpha + go * (255 - alpha)) / 255;
+          b = (b * alpha + bo * (255 - alpha)) / 255;
           }
         pColors[x] = grx_color_get( r,g,b );
         }
