@@ -22,6 +22,7 @@
 
 #include <string.h>
 
+#include "globals.h"
 #include "colors.h"
 #include "libgrx.h"
 #include "grdriver.h"
@@ -90,6 +91,25 @@ void BLITFUNC(GrxFrame *dst,int dx,int dy,
     if(oper != C_IMAGE && oper != C_XOR && oper != C_OR && oper != C_AND) {
         int dstep = dst->line_offset;
         int sstep = src->line_offset;
+
+        /* Writing to the screen makes the kernel convert and send all rows from
+        ** the first to the last changed page, which takes longer than comparing.
+        ** So leave out the rows at the top and at the bottom that are the same. */
+        if(dst->base_address.plane0 == SCRN->gc_base_address.plane0 &&
+           src->base_address.plane0 != dst->base_address.plane0) {
+            while(h > 0 && memcmp(dptr,sptr,w) == 0) {
+                dptr += dstep;
+                sptr += sstep;
+                h--;
+            }
+            while(h > 0 && memcmp(dptr + (h-1)*dstep,sptr + (h-1)*sstep,w) == 0) {
+                h--;
+            }
+            if(h <= 0) {
+                GRX_LEAVE();
+                return;
+            }
+        }
 
         if(dptr > sptr) {
             /* start with the last row to not overwrite the source */
