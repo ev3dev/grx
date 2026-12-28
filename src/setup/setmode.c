@@ -128,7 +128,17 @@ static int buildframedriver(GrxVideoMode *mp,GrxFrameDriver *drv)
             goto done;
         }
         sttcopy(drv,d1);
-done:   GRX_RETURN(res);
+done:
+        if(res && drv->rmode == GRX_FRAME_MODE_UNDEFINED &&
+           drv->mode >= GRX_FRAME_MODE_FIRST_RAM &&
+           drv->mode <= GRX_FRAME_MODE_LAST_RAM) {
+            /* The screen is in RAM (memory driver), so other contexts use the
+            ** same mode and copying from and to the screen is a normal copy. */
+            drv->rmode  = drv->mode;
+            drv->bltv2r = drv->bitblt;
+            drv->bltr2v = drv->bitblt;
+        }
+        GRX_RETURN(res);
 }
 
 static int buildcontext(GrxVideoMode *mp,GrxFrameDriver *fdp,GrxContext *cxt)
