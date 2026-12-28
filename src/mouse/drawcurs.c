@@ -17,6 +17,7 @@
 
 #include <grx/extents.h>
 
+#include "arith.h"
 #include "input.h"
 #include "mouse.h"
 #include "libgrx.h"
@@ -25,6 +26,10 @@
 #define ANDMASK(c,x,y)  &(c)->work.frame,((x) + ((c)->xwork >> 1)),(y)
 #define SAVECXT(c,x,y)  &(c)->work.frame,(x),((y) + (c)->ysize)
 #define WORKCXT(c,x,y)  &(c)->work.frame,(x),((y) + (c)->ysize + (c)->ywork)
+
+/* size of the part of the work area that fits on the screen */
+#define SCRNWDT(c)      imin((c)->xwork,grx_get_virtual_width())
+#define SCRNHGT(c)      imin((c)->ywork,grx_get_virtual_height())
 
 /**
  * grx_cursor_show:
@@ -45,17 +50,17 @@ void grx_cursor_show(GrxCursor *C)
         ysiz = C->ywork;
         xwrk = xpos & ~7;
         ywrk = ypos & ~7;
-        if(xwrk < 0) xwrk = 0;
-        if(ywrk < 0) ywrk = 0;
         if(xwrk > (grx_get_virtual_width() - xsiz)) xwrk = grx_get_virtual_width() - xsiz;
         if(ywrk > (grx_get_virtual_height() - ysiz)) ywrk = grx_get_virtual_height() - ysiz;
+        if(xwrk < 0) xwrk = 0;
+        if(ywrk < 0) ywrk = 0;
         C->xwpos = xwrk;
         C->ywpos = ywrk;
         mouse_block(SCRN,xwrk,ywrk,(xwrk + xsiz - 1),(ywrk + ysiz - 1));
         (*SDRV->bltv2r)(
             SAVECXT(C,0,0),
             &SCRN->frame,xwrk,ywrk,
-            xsiz,ysiz,
+            SCRNWDT(C),SCRNHGT(C),
             GRX_COLOR_MODE_WRITE
         );
         (*C->work.gc_driver->bitblt)(
@@ -89,7 +94,7 @@ void grx_cursor_show(GrxCursor *C)
         (*SDRV->bltr2v)(
             &SCRN->frame,C->xwpos,C->ywpos,
             WORKCXT(C,0,0),
-            C->xwork,C->ywork,
+            SCRNWDT(C),SCRNHGT(C),
             GRX_COLOR_MODE_WRITE
         );
         mouse_unblock();
@@ -111,7 +116,7 @@ void grx_cursor_hide(GrxCursor *C)
             (*SDRV->bltr2v)(
                 &SCRN->frame,C->xwpos,C->ywpos,
                 SAVECXT(C,0,0),
-                C->xwork,C->ywork,
+                SCRNWDT(C),SCRNHGT(C),
                 GRX_COLOR_MODE_WRITE
             );
             C->displayed = FALSE;
@@ -166,7 +171,7 @@ void grx_cursor_move(GrxCursor *C,int x,int y)
             (*SDRV->bltr2v)(
                 &SCRN->frame,C->xwpos,C->ywpos,
                 WORKCXT(C,0,0),
-                C->xwork,C->ywork,
+                SCRNWDT(C),SCRNHGT(C),
                 GRX_COLOR_MODE_WRITE
             );
             mouse_unblock();
