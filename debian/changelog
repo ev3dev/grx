@@ -1,3 +1,22 @@
+grx (3.2.0) trixie; urgency=medium
+
+  * linuxfb: Switch the console when the program is ready to draw, so that the
+    screen is not blank in between.
+  * linuxfb: Do not clear the screen of other programs.
+  * linuxfb: Add GRX_KEEP_SCREEN environment variable.
+  * linuxfb: Programs start faster if they do not use a keyboard.
+  * Copy only the changed rows to the screen.
+  * Draw text faster.
+  * Load PNG images with transparency faster.
+  * Fix crash with glyphs that have no pixels.
+  * Fix copying with 1, 2 and 4 bits per pixel, with the memory video driver, and
+    with a transparent color.
+  * Fix selecting the color depth with the memory video driver.
+  * Fix memory errors with a mouse cursor on very small screens and when copying
+    with 4 bits per pixel.
+
+ -- David Lechner <david@lechnology.com>  Mon, 28 Dec 2026 14:43:28 -0600
+
 grx (3.1.3) trixie; urgency=medium
 
   [ Project516 ]
