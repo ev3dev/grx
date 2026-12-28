@@ -347,7 +347,9 @@ static int setmode(GrxVideoMode * mp, int noclear)
         ioctl(ttyfd, VT_SETMODE, &vtm);
         in_graphics_mode = TRUE;
     }
-    if (mp->extended_info->frame && !noclear)
+    // GRX_KEEP_SCREEN is for programs that need some time until they draw the first
+    // picture. The screen does not change until then.
+    if (mp->extended_info->frame && !noclear && !g_getenv("GRX_KEEP_SCREEN"))
         memzero(mp->extended_info->frame, fbvar.yres * fbfix.line_length);
     return ((mp->extended_info->frame) ? TRUE : FALSE);
 }
