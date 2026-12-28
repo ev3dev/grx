@@ -20,6 +20,8 @@
  * Andrzej Lawa [FidoNet: Andrzej Lawa 2:480/19.77]
  */
 
+#include <string.h>
+
 #include "colors.h"
 #include "libgrx.h"
 #include "grdriver.h"
@@ -80,6 +82,30 @@ void BLITFUNC(GrxFrame *dst,int dx,int dy,
 
 #   ifdef BLITSEL
       setup_far_selector(BLITSEL);
+#   endif
+
+#   ifndef BLITSEL
+    /* The macros below copy single bytes if the CPU does not support misaligned
+    ** access. memmove() is much faster for this and handles overlapping rows. */
+    if(oper != C_IMAGE && oper != C_XOR && oper != C_OR && oper != C_AND) {
+        int dstep = dst->line_offset;
+        int sstep = src->line_offset;
+
+        if(dptr > sptr) {
+            /* start with the last row to not overwrite the source */
+            dptr += umuladd32((h-1),dstep,0);
+            sptr += umuladd32((h-1),sstep,0);
+            dstep = -dstep;
+            sstep = -sstep;
+        }
+        do {
+            memmove(dptr,sptr,w);
+            dptr += dstep;
+            sptr += sstep;
+        } while(--h != 0);
+        GRX_LEAVE();
+        return;
+    }
 #   endif
 
 #   ifdef BLIT_CAN_OVERLAP
