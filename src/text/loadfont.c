@@ -14,12 +14,17 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
  */
 
+#include <stdio.h>
+
 #include <glib.h>
+#include <glib/gstdio.h>
 
 #include <fontconfig/fontconfig.h>
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_GZIP_H
+#include FT_SYSTEM_H
 #include FT_TYPES_H
 
 #include <grx/error.h>
@@ -45,6 +50,82 @@ FT_Library grx_get_global_freetype_library(GError **err)
     return library;
 }
 
+/* FreeType keeps smaller files in memory itself */
+#define MIN_UNCOMPRESSED_SIZE (40 * 1024)
+/* the EV3 only has 64 MiB of RAM, so do not keep huge fonts like Unifont */
+#define MAX_UNCOMPRESSED_SIZE (1024 * 1024)
+
+static void *ft_alloc(FT_Memory memory, long size)
+{
+    return g_try_malloc(size);
+}
+
+static void ft_free(FT_Memory memory, void *block)
+{
+    g_free(block);
+}
+
+static void *ft_realloc(FT_Memory memory, long cur_size, long new_size, void *block)
+{
+    return g_try_realloc(block, new_size);
+}
+
+/*
+ * Uncompresses a gzip file to memory if the size is in the range above.
+ *
+ * Returns NULL if FreeType should read the file instead. This includes errors.
+ */
+static gchar *load_gzip_file(const gchar *name, gsize *size)
+{
+    FILE *file;
+    struct FT_MemoryRec_ memory = {
+        .alloc = ft_alloc,
+        .free = ft_free,
+        .realloc = ft_realloc,
+    };
+    guint8 magic[2], length[4];
+    gboolean ok;
+    gsize gzip_size;
+    FT_ULong data_size;
+    FT_Error ret;
+    gchar *gzip_data, *data;
+
+    file = g_fopen(name, "rb");
+    if (!file) {
+        return NULL;
+    }
+    // the last 4 bytes of a gzip file are the uncompressed size
+    ok = fread(magic, sizeof(magic), 1, file) == 1
+        && magic[0] == 0x1f && magic[1] == 0x8b
+        && fseek(file, -4, SEEK_END) == 0
+        && fread(length, sizeof(length), 1, file) == 1;
+    fclose(file);
+    if (!ok) {
+        return NULL;
+    }
+
+    *size = length[0] | length[1] << 8 | length[2] << 16 | (gsize)length[3] << 24;
+    if (*size < MIN_UNCOMPRESSED_SIZE || *size > MAX_UNCOMPRESSED_SIZE) {
+        return NULL;
+    }
+
+    if (!g_file_get_contents(name, &gzip_data, &gzip_size, NULL)) {
+        return NULL;
+    }
+
+    data = g_malloc(*size);
+    data_size = *size;
+    ret = FT_Gzip_Uncompress(&memory, (FT_Byte *)data, &data_size,
+                             (const FT_Byte *)gzip_data, gzip_size);
+    g_free(gzip_data);
+    if (ret || data_size != *size) {
+        g_free(data);
+        return NULL;
+    }
+
+    return data;
+}
+
 /**
  * grx_font_load_from_file:
  * @filename: (type filename): the file path
@@ -60,6 +141,7 @@ GrxFont *grx_font_load_from_file(const gchar *name, GError **err)
     FT_Library library;
     GrxFont *font;
     FT_Error ret;
+    gsize size;
 
     g_return_val_if_fail(name != NULL, NULL);
 
@@ -70,16 +152,29 @@ GrxFont *grx_font_load_from_file(const gchar *name, GError **err)
 
     font = g_malloc0(sizeof(*font));
 
-    ret = FT_New_Face(library, name, 0, &font->face);
+    // FreeType can read gzip files, but unless they are small, it starts over at
+    // the beginning of the file each time that it has to seek backwards. This
+    // happens for nearly every glyph, so uncompress the whole file only once.
+    font->data = load_gzip_file(name, &size);
+    if (font->data) {
+        ret = FT_New_Memory_Face(library, (const FT_Byte *)font->data, size, 0,
+                                 &font->face);
+    }
+    else {
+        ret = FT_New_Face(library, name, 0, &font->face);
+    }
     if (ret) {
         g_set_error(err, GRX_ERROR, GRX_ERROR_FONT_ERROR,
             "Error getting font face: %s", get_ft_error_msg(ret));
+        g_free(font->data);
         g_free(font);
         return NULL;
     }
     if (font->face->num_fixed_sizes == 0) {
         g_set_error_literal(err, GRX_ERROR, GRX_ERROR_FONT_ERROR,
             "Only bitmap fonts are supported");
+        FT_Done_Face(font->face);
+        g_free(font->data);
         g_free(font);
         return NULL;
     }
@@ -89,6 +184,8 @@ GrxFont *grx_font_load_from_file(const gchar *name, GError **err)
     if (ret) {
         g_set_error(err, GRX_ERROR, GRX_ERROR_FONT_ERROR,
             "Error setting size: %s", get_ft_error_msg(ret));
+        FT_Done_Face(font->face);
+        g_free(font->data);
         g_free(font);
         return NULL;
     }
@@ -97,6 +194,8 @@ GrxFont *grx_font_load_from_file(const gchar *name, GError **err)
     if (ret) {
         g_set_error(err, GRX_ERROR, GRX_ERROR_FONT_ERROR,
             "Only unicode fonts are supported: %s", get_ft_error_msg(ret));
+        FT_Done_Face(font->face);
+        g_free(font->data);
         g_free(font);
         return NULL;
     }

@@ -60,6 +60,7 @@ void grx_font_unref(GrxFont *font)
     if (font->ref_count == 0) {
         // TODO: check error here?
         FT_Done_Face(font->face);
+        g_free(font->data);
         g_free(font);
     }
 }

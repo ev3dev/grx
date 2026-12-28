@@ -29,6 +29,7 @@
 
 struct _GrxFont {
     FT_Face face;
+    gchar *data; /* uncompressed file contents or NULL if face reads the file */
     guint ref_count;
 };
 
