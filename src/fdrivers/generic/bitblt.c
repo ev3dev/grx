@@ -20,7 +20,7 @@
 void bitblt(GrxFrame *dst,int dx,int dy,
             GrxFrame *src,int  x,int  y,int w,int h,GrxColor op)
 {
-        GrxFrame csave;
+        GrxFrame csave,ssave;
         GrxColor skipc;
         int step;
         GRX_ENTER();
@@ -28,6 +28,9 @@ void bitblt(GrxFrame *dst,int dx,int dy,
         step  = 1;
         op   &= GRX_COLOR_MODE_MASK;
         sttcopy(&csave,&CURC->frame);
+        /* src can be the frame of the current context, which is replaced here */
+        sttcopy(&ssave,src);
+        src = &ssave;
         sttcopy(&CURC->frame,dst);
         if((dy > y) || ((dy == y) && (dx > x))) {
             x += (w - 1); dx += (w - 1);
