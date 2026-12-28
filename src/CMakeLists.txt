@@ -131,6 +131,7 @@ set (LIBRARY_SOURCE_FILES
     text/drawtext.c
     text/dumpfont.c
     text/error.c
+    text/glyph.c
     text/loadfont.c
     text/options.c
     text/propwdt.c

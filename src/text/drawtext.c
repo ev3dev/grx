@@ -42,19 +42,15 @@
  */
 void grx_draw_text(const gchar *text, gint x, gint y, GrxTextOptions *options)
 {
-    FT_GlyphSlot slot;
+    const GrxGlyph *glyph;
     GrxContext ctx;
     GrxFrameMemory mem;
     gint x_offset, y_offset;
     gunichar c;
-    FT_UInt index;
-    FT_Error ret;
 
     g_return_if_fail(text != NULL);
     g_return_if_fail(options != NULL);
     g_return_if_fail(options->font != NULL);
-
-    slot = options->font->face->glyph;
 
     // FIXME: we are iterating the text multiple times here
     switch (options->h_align) {
@@ -89,32 +85,21 @@ void grx_draw_text(const gchar *text, gint x, gint y, GrxTextOptions *options)
     }
 
     for (; (c = g_utf8_get_char(text)) != '\0'; text = g_utf8_next_char(text)) {
-        index = FT_Get_Char_Index(options->font->face, c);
-        ret = FT_Load_Glyph(options->font->face, index, FT_LOAD_DEFAULT);
-        if (ret) {
-            continue;
-        }
-        // ret = FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL);
-        // if (ret) {
-        //     continue;
-        // }
-        if (slot->format != FT_GLYPH_FORMAT_BITMAP) {
-            continue;
-        }
-        if (slot->bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
+        glyph = grx_font_get_glyph(options->font, c);
+        if (!glyph || !glyph->is_mono) {
             continue;
         }
         // some fonts have a space without any pixels
-        if (slot->bitmap.width && slot->bitmap.rows) {
-            mem.plane0 = slot->bitmap.buffer;
-            grx_context_new_full(GRX_FRAME_MODE_RAM_1BPP, slot->bitmap.pitch * 8,
-                                 slot->bitmap.rows, &mem, &ctx);
-            grx_bit_blt_1bpp(x + slot->bitmap_left - x_offset,
-                             y - slot->bitmap_top + y_offset,  &ctx, 0, 0,
-                             slot->bitmap.width, slot->bitmap.rows,
+        if (glyph->width && glyph->rows) {
+            mem.plane0 = (guint8 *)glyph->bitmap;
+            grx_context_new_full(GRX_FRAME_MODE_RAM_1BPP, glyph->pitch * 8,
+                                 glyph->rows, &mem, &ctx);
+            grx_bit_blt_1bpp(x + glyph->left - x_offset,
+                             y - glyph->top + y_offset, &ctx, 0, 0,
+                             glyph->width, glyph->rows,
                              options->fg_color, options->bg_color);
         }
-        x += slot->advance.x >> 6;
-        y += slot->advance.y >> 6;
+        x += glyph->advance_x;
+        y += glyph->advance_y;
     }
 }

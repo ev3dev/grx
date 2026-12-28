@@ -35,18 +35,13 @@
  */
 gint grx_font_get_char_width(GrxFont *font, gunichar c)
 {
-    FT_UInt index;
-    FT_Error ret;
+    const GrxGlyph *glyph;
 
     g_return_val_if_fail(font != NULL, 0);
 
-    index = FT_Get_Char_Index(font->face, c);
-    ret = FT_Load_Glyph(font->face, index, FT_LOAD_DEFAULT);
-    if (ret) {
-        return 0;
-    }
+    glyph = grx_font_get_glyph(font, c);
 
-    return font->face->glyph->bitmap.width;
+    return glyph ? glyph->width : 0;
 }
 
 /**
@@ -60,18 +55,13 @@ gint grx_font_get_char_width(GrxFont *font, gunichar c)
  */
 gint grx_font_get_char_height(GrxFont *font, gunichar c)
 {
-    FT_UInt index;
-    FT_Error ret;
+    const GrxGlyph *glyph;
 
     g_return_val_if_fail(font != NULL, 0);
 
-    index = FT_Get_Char_Index(font->face, c);
-    ret = FT_Load_Glyph(font->face, index, FT_LOAD_DEFAULT);
-    if (ret) {
-        return 0;
-    }
+    glyph = grx_font_get_glyph(font, c);
 
-    return font->face->glyph->bitmap.rows;
+    return glyph ? glyph->rows : 0;
 }
 
 /**
@@ -88,8 +78,7 @@ gint grx_font_get_char_height(GrxFont *font, gunichar c)
  */
 gint grx_font_get_text_width(GrxFont *font, const gchar *text)
 {
-    FT_UInt index;
-    FT_Error ret;
+    const GrxGlyph *glyph;
     gunichar c;
     gint width = 0;
 
@@ -104,12 +93,10 @@ gint grx_font_get_text_width(GrxFont *font, const gchar *text)
     }
 
     for (; (c = g_utf8_get_char(text)) != '\0'; text = g_utf8_next_char(text)) {
-        index = FT_Get_Char_Index(font->face, c);
-        ret = FT_Load_Glyph(font->face, index, FT_LOAD_DEFAULT);
-        if (ret) {
-            continue;
+        glyph = grx_font_get_glyph(font, c);
+        if (glyph) {
+            width += glyph->advance_x;
         }
-        width += font->face->glyph->advance.x >> 6;
     }
 
     return width;

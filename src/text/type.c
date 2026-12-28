@@ -58,6 +58,7 @@ void grx_font_unref(GrxFont *font)
 
     font->ref_count--;
     if (font->ref_count == 0) {
+        grx_font_free_glyphs(font);
         // TODO: check error here?
         FT_Done_Face(font->face);
         g_free(font->data);
