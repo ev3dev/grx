@@ -194,15 +194,19 @@ static GrxVideoMode * mem_selectmode ( GrxVideoDriver * drv, int w, int h,
                    LineOffset = (w + 7) >> 3;
                    size = h;
                    break;
-         case 4:   index = 1;
+         case 2:   index = 1;
+                   LineOffset = (2 * w + 7) >> 3;
+                   size = h;
+                   break;
+         case 4:   index = 2;
                    LineOffset = (w + 7) >> 3;
                    size = 4*h;
                    break;
-         case 8:   index = 2;
+         case 8:   index = 3;
                    LineOffset = w;
                    size = h;
                    break;
-         case 24:  index = 3;
+         case 24:  index = 4;
 #ifdef GRX_USE_RAM3x8
                    LineOffset = w;
                    size = 3*h;
