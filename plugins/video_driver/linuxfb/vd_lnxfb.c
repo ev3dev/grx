@@ -191,7 +191,9 @@ static void reset(void)
 
     g_debug("closing vd_lnxfb");
     if (fbuffer) {
-        memzero(fbuffer, fbvar.yres * fbfix.line_length);
+        // do not clear the screen of another program
+        if (in_graphics_mode)
+            memzero(fbuffer, fbvar.yres * fbfix.line_length);
         munmap(fbuffer, fbfix.smem_len);
         fbuffer = NULL;
     }
@@ -355,7 +357,8 @@ static int settext(GrxVideoMode * mp, int noclear)
     struct vt_mode vtm;
 
     if (fbuffer) {
-        memzero(fbuffer, fbvar.yres * fbfix.line_length);
+        if (in_graphics_mode)
+            memzero(fbuffer, fbvar.yres * fbfix.line_length);
         munmap(fbuffer, fbfix.smem_len);
         fbuffer = NULL;
     }
