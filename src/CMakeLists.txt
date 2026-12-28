@@ -345,7 +345,10 @@ install (FILES ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_NAME}.pc
 # gobject introspection
 
 # Generating .gir and .typelib when cross compiling needs a special version of
-# g-ir-scanner, so only do it if the toolchain file provides one.
+# g-ir-scanner, so only do it if there is one.
+if (CMAKE_CROSSCOMPILING)
+    find_program (G_IR_SCANNER_EXE NAMES ${CMAKE_LIBRARY_ARCHITECTURE}-g-ir-scanner)
+endif ()
 if (NOT CMAKE_CROSSCOMPILING OR G_IR_SCANNER_EXE)
 
 set (GIR_SOURCE_FILES

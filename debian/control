@@ -21,8 +21,8 @@ Build-Depends: debhelper-compat (= 13),
     libxkbcommon-dev,
     pandoc,
     pkg-config,
-    python3,
-    valac,
+    python3:any,
+    valac:native,
     valadoc
 Standards-Version: 4.7.2
 Section: libs
