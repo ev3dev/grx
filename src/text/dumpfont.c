@@ -80,12 +80,15 @@ gint grx_font_dump(GrxFont *font, GrxContext *context, gint start, GrxColor fg, 
         if (slot->bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
             continue;
         }
-        mem.plane0 = slot->bitmap.buffer;
-        grx_context_new_full(GRX_FRAME_MODE_RAM_1BPP,
-            slot->bitmap.pitch * 8, slot->bitmap.rows, &mem, &ctx);
-        grx_context_bit_blt_1bpp(context, x + slot->bitmap_left,
-            y - slot->bitmap_top + ascender, &ctx, 0, 0,
-            slot->bitmap.width, slot->bitmap.rows, fg, bg);
+        // some fonts have a space without any pixels
+        if (slot->bitmap.width && slot->bitmap.rows) {
+            mem.plane0 = slot->bitmap.buffer;
+            grx_context_new_full(GRX_FRAME_MODE_RAM_1BPP,
+                slot->bitmap.pitch * 8, slot->bitmap.rows, &mem, &ctx);
+            grx_context_bit_blt_1bpp(context, x + slot->bitmap_left,
+                y - slot->bitmap_top + ascender, &ctx, 0, 0,
+                slot->bitmap.width, slot->bitmap.rows, fg, bg);
+        }
         x += slot->advance.x >> 6;
         y += slot->advance.y >> 6;
     }

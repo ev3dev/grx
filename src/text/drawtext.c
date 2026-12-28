@@ -104,13 +104,16 @@ void grx_draw_text(const gchar *text, gint x, gint y, GrxTextOptions *options)
         if (slot->bitmap.pixel_mode != FT_PIXEL_MODE_MONO) {
             continue;
         }
-        mem.plane0 = slot->bitmap.buffer;
-        grx_context_new_full(GRX_FRAME_MODE_RAM_1BPP, slot->bitmap.pitch * 8,
-                             slot->bitmap.rows, &mem, &ctx);
-        grx_bit_blt_1bpp(x + slot->bitmap_left - x_offset,
-                         y - slot->bitmap_top + y_offset,  &ctx, 0, 0,
-                         slot->bitmap.width, slot->bitmap.rows,
-                         options->fg_color, options->bg_color);
+        // some fonts have a space without any pixels
+        if (slot->bitmap.width && slot->bitmap.rows) {
+            mem.plane0 = slot->bitmap.buffer;
+            grx_context_new_full(GRX_FRAME_MODE_RAM_1BPP, slot->bitmap.pitch * 8,
+                                 slot->bitmap.rows, &mem, &ctx);
+            grx_bit_blt_1bpp(x + slot->bitmap_left - x_offset,
+                             y - slot->bitmap_top + y_offset,  &ctx, 0, 0,
+                             slot->bitmap.width, slot->bitmap.rows,
+                             options->fg_color, options->bg_color);
+        }
         x += slot->advance.x >> 6;
         y += slot->advance.y >> 6;
     }
