@@ -99,8 +99,39 @@ static void invert_scanline(unsigned char *sptr,int w)
 G_GNUC_INTERNAL extern void _GR_shift_scanline(GR_int8u **dst,
                                                GR_int8u **src,
                                                int ws, int shift, int planes );
-#define shift_scanline(dst,src,w,sh) \
-    _GR_shift_scanline((GR_int8u **)&(dst),(GR_int8u **)&(src),(w),(sh),1)
+
+/* Same as _GR_shift_scanline() for one plane, but the leftmost pixel is the
+** lowest bit of a byte. */
+static void shift_scanline_lsb(unsigned char *dptr, const unsigned char *sptr,
+                               int ws, int shift)
+{
+  int i;
+  GRX_ENTER();
+  if (shift <= 0) {
+    unsigned int prev = 0;
+    shift = -shift;
+    for (i = 0; i < ws; ++i) {
+      unsigned int cur = sptr[i];
+      dptr[i] = (cur << shift) | (prev >> (8 - shift));
+      prev = cur;
+    }
+    dptr[ws] = prev >> (8 - shift);
+  } else {
+    for (i = 0; i < ws - 1; ++i)
+      dptr[i] = (sptr[i] >> shift) | (sptr[i + 1] << (8 - shift));
+    dptr[i] = sptr[i] >> shift;
+  }
+  GRX_LEAVE();
+}
+
+static void shift_scanline(unsigned char *dptr, unsigned char *sptr,
+                           int ws, int shift, int msb_left)
+{
+  if (msb_left)
+    _GR_shift_scanline(&dptr, &sptr, ws, shift, 1);
+  else
+    shift_scanline_lsb(dptr, sptr, ws, shift);
+}
 
 
 void _GR_rblit_14(GrxFrame *dst,int dx,int dy,
@@ -113,8 +144,12 @@ void _GR_rblit_14(GrxFrame *dst,int dx,int dy,
       GR_int32u doffs, soffs;
       int oper    = C_OPER(op);
       int shift   = ((int)(x&7)) - ((int)(dx&7));
-      GR_int8u lm = 0xff << (dx & 7);
-      GR_int8u rm = 0xff >> ((-(w + dx)) & 7);
+      /* The leftmost pixel is the highest bit in planar modes and the lowest
+      ** bit in 1bpp modes. */
+      int msb_left = planes > 1;
+      GR_int8u lm = msb_left ? 0xff >> (dx & 7) : 0xff << (dx & 7);
+      GR_int8u rm = msb_left ? 0xff << ((-(w + dx)) & 7)
+                             : 0xff >> ((-(w + dx)) & 7);
       int ws      = ((x+w+7) >> 3) - (x >> 3);
       int wd      = ((dx+w+7) >> 3) - (dx >> 3);
       int dskip   = dst->line_offset;
@@ -131,9 +166,9 @@ void _GR_rblit_14(GrxFrame *dst,int dx,int dy,
           int hh = h;
           if (shift) {
             while (hh-- > 0) {
-              shift_scanline(LineBuff,sptr,ws,shift);
+              shift_scanline(LineBuff,sptr,ws,shift,msb_left);
         if (invert)
-                invert_scanline(LineBuff,ws);
+                invert_scanline(LineBuff,wd);
               put_scanline(dptr,LineBuff,wd,lm,rm,oper);
               dptr -= dskip;
               sptr -= sskip;
@@ -142,7 +177,7 @@ void _GR_rblit_14(GrxFrame *dst,int dx,int dy,
             while (hh-- > 0) {
               get_scanline(LineBuff, sptr, ws);
               if (invert)
-                invert_scanline(LineBuff,ws);
+                invert_scanline(LineBuff,wd);
               put_scanline(dptr,LineBuff,wd,lm,rm,oper);
               dptr -= dskip;
               sptr -= sskip;
@@ -159,9 +194,9 @@ void _GR_rblit_14(GrxFrame *dst,int dx,int dy,
           int hh = h;
           if (shift) {
             while (hh-- > 0) {
-              shift_scanline(LineBuff,sptr,ws,shift);
+              shift_scanline(LineBuff,sptr,ws,shift,msb_left);
               if (invert)
-                invert_scanline(LineBuff,ws);
+                invert_scanline(LineBuff,wd);
               put_scanline(dptr,LineBuff,wd,lm,rm,oper);
               dptr += dskip;
               sptr += sskip;
@@ -170,7 +205,7 @@ void _GR_rblit_14(GrxFrame *dst,int dx,int dy,
              while (hh-- > 0) {
                get_scanline(LineBuff, sptr, ws);
                if (invert)
-                 invert_scanline(LineBuff,ws);
+                 invert_scanline(LineBuff,wd);
                put_scanline(dptr,LineBuff,wd,lm,rm,oper);
                dptr += dskip;
                sptr += sskip;
