@@ -47,6 +47,7 @@
 #define  NUM_MODES    80        /* max # of supported modes */
 #define  NUM_EXTS     15        /* max # of mode extensions */
 #define  MM_PER_IN    25        /* millimeters per inch */
+#define  RELEASE_TIMEOUT_MS 500  /* wait for a busy program before a console switch */
 
 static int initted = -1;
 static int fbfd = -1;
@@ -58,6 +59,7 @@ static gboolean in_graphics_mode = FALSE;
 static int graphics_vt, original_vt;
 static int original_keyboard_mode;
 static GrxContext *save;
+static guint release_idle_id, release_timeout_id;
 static gint32 pointer_x, pointer_y;
 
 static int detect(void)
@@ -184,12 +186,15 @@ static int detect(void)
     return (initted > 0);
 }
 
+static void finish_release (void);
+
 static void reset(void)
 {
     struct vt_mode vtm;
     struct vt_stat vtstat;
 
     g_debug("closing vd_lnxfb");
+    finish_release ();
     if (fbuffer) {
         // do not clear the screen of another program
         if (in_graphics_mode)
@@ -233,6 +238,27 @@ static void grx_linuxfb_release (void)
     }
     ioctl(ttyfd, VT_RELDISP, 1);
     in_graphics_mode = FALSE;
+}
+
+static gboolean cancel_release (void)
+{
+    if (!release_idle_id) {
+        return FALSE;
+    }
+    g_source_remove (release_idle_id);
+    g_source_remove (release_timeout_id);
+    release_idle_id = release_timeout_id = 0;
+
+    return TRUE;
+}
+
+/* If release_console () is still waiting, release the console now. Otherwise, the switch
+   would never happen if the program ends or changes the mode of the console. */
+static void finish_release (void)
+{
+    if (cancel_release ()) {
+        grx_linuxfb_release ();
+    }
 }
 
 /* resume control of the vt */
@@ -311,6 +337,7 @@ static int setmode(GrxVideoMode * mp, int noclear)
 {
     struct vt_mode vtm;
 
+    finish_release ();
     fbuffer = mp->extended_info->frame = mmap(0,
                                         fbfix.smem_len,
                                         PROT_READ | PROT_WRITE,
@@ -358,6 +385,7 @@ static int settext(GrxVideoMode * mp, int noclear)
 {
     struct vt_mode vtm;
 
+    finish_release ();
     if (fbuffer) {
         if (in_graphics_mode)
             memzero(fbuffer, fbvar.yres * fbfix.line_length);
@@ -491,9 +519,40 @@ static void add_video_mode(GrxVideoMode * mp, GrxVideoModeExt * ep,
     }
 }
 
+/* Runs after the program had a chance to handle GRX_EVENT_TYPE_APP_DEACTIVATE. */
+static gboolean release_console (gpointer user_data)
+{
+    cancel_release ();
+
+    /* create a new context from the screen */
+    save = grx_context_new(grx_get_screen_width(), grx_get_screen_height(), NULL, NULL);
+    if (save == NULL) {
+        g_critical ("Could not allocate context for console switching.");
+    } else {
+        /* copy framebuffer to new context */
+        if (grx_frame_mode_get_screen() == GRX_FRAME_MODE_LFB_MONO01) {
+            /* Need to invert the colors on this one. */
+            grx_context_clear(save, 1);
+            grx_context_bit_blt(save, 0, 0, grx_get_screen_context(), 0, 0,
+                grx_get_screen_width()-1, grx_get_screen_height()-1, GRX_COLOR_MODE_XOR);
+        } else {
+            grx_context_bit_blt(save, 0, 0, grx_get_screen_context(), 0, 0,
+                grx_get_screen_width()-1, grx_get_screen_height()-1, GRX_COLOR_MODE_WRITE);
+        }
+    }
+    grx_linuxfb_release ();
+
+    return G_SOURCE_REMOVE;
+}
+
 static gboolean console_switch_handler (gpointer user_data)
 {
     GrxEvent event;
+
+    // The signal comes again if someone repeats the request to switch the console.
+    if (release_idle_id) {
+        return G_SOURCE_CONTINUE;
+    }
 
     if (in_graphics_mode) {
         // A well-behaved user program must listen for GRX_EVENT_TYPE_APP_DEACTIVATE
@@ -501,23 +560,10 @@ static gboolean console_switch_handler (gpointer user_data)
         event.type = GRX_EVENT_TYPE_APP_DEACTIVATE;
         grx_event_put (&event);
 
-        /* create a new context from the screen */
-        save = grx_context_new(grx_get_screen_width(), grx_get_screen_height(), NULL, NULL);
-        if (save == NULL) {
-            g_critical ("Could not allocate context for console switching.");
-        } else {
-            /* copy framebuffer to new context */
-            if (grx_frame_mode_get_screen() == GRX_FRAME_MODE_LFB_MONO01) {
-                /* Need to invert the colors on this one. */
-                grx_context_clear(save, 1);
-                grx_context_bit_blt(save, 0, 0, grx_get_screen_context(), 0, 0,
-                    grx_get_screen_width()-1, grx_get_screen_height()-1, GRX_COLOR_MODE_XOR);
-            } else {
-                grx_context_bit_blt(save, 0, 0, grx_get_screen_context(), 0, 0,
-                    grx_get_screen_width()-1, grx_get_screen_height()-1, GRX_COLOR_MODE_WRITE);
-            }
-        }
-        grx_linuxfb_release ();
+        // Events have a higher priority than idle sources, so the program gets the event
+        // first. The timeout is for programs that are too busy to become idle.
+        release_idle_id = g_idle_add (release_console, NULL);
+        release_timeout_id = g_timeout_add (RELEASE_TIMEOUT_MS, release_console, NULL);
     } else {
         grx_linuxfb_aquire ();
 
