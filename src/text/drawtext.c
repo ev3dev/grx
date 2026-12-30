@@ -72,7 +72,8 @@ void grx_draw_text(const gchar *text, gint x, gint y, GrxTextOptions *options)
         y_offset = options->font->face->size->metrics.ascender >> 6;
         break;
     case GRX_TEXT_VALIGN_MIDDLE:
-        y_offset = (options->font->face->size->metrics.height >> 6) / 2;
+        y_offset = ((options->font->face->size->metrics.ascender
+                     + options->font->face->size->metrics.descender) >> 6) / 2;
         break;
     case GRX_TEXT_VALIGN_BASELINE:
         y_offset = 0;
