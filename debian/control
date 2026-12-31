@@ -34,6 +34,7 @@ Package: libgrx-3.0-2
 Architecture: any
 Multi-Arch: same
 Depends: ${shlibs:Depends}, ${misc:Depends}
+Breaks: libev3devkit-0.5-0 (<< 0.6.4)
 Recommends: libgrx-3.0-2-plugin-linuxfb,
             libgrx-3.0-2-plugin-memory,
             libgrx-3.0-bin
