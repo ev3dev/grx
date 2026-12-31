@@ -1,3 +1,10 @@
+grx (3.2.2) trixie; urgency=medium
+
+  * Fix the position of vertically centered text. It was too low, so that the lower
+    part of some characters was cut off.
+
+ -- David Lechner <david@lechnology.com>  Wed, 30 Dec 2026 20:36:46 -0600
+
 grx (3.2.1) trixie; urgency=medium
 
   * linuxfb: Let the program stop drawing before switching the console, so that
